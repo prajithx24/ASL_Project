@@ -42,7 +42,7 @@ try:
                 index = int(np.argmax(probabilities))
                 label = f"{LETTERS[index]} ({probabilities[index]:.0%})"
                 cv2.putText(frame, label, (20, 45), cv2.FONT_HERSHEY_SIMPLEX, 1, (80, 245, 170), 2)
-            cv2.imshow("ASL Studio - static fingerspelling", frame)
+            cv2.imshow("Samvadini - static fingerspelling", frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
 finally:

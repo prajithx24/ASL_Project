@@ -1,8 +1,10 @@
-# ASL Studio
+# Samvadini
 
 A private, browser-based **ASL fingerspelling communication prototype**. It tracks one hand with MediaPipe, classifies 24 static alphabet handshapes, and lets users compose, edit, show, copy, and speak text. A practice prompt supplies a random letter. Camera frames and messages remain on the device.
 
 To communicate, the user can start the camera, hold a sign until its letter is added, move their hand out of frame, then sign the next letter. They can also type, use quick phrases, and correct the text. **Show to someone** opens a large, high-contrast message view; **Speak aloud** uses the device's speech engine. Automatic letter capture can be turned off for manual control.
+
+Users can save up to six personal phrase shortcuts on their own device. These are text shortcuts, **not** recognized ASL signs. Supporting J and Z from the camera requires tracking a short sequence of landmarks and training or validating a motion classifier. Recognizing words or phrases requires a separate labeled video dataset and evaluation across different signers, lighting, and camera angles. The current still-frame classifier cannot do that reliably.
 
 **Scope:** This does not translate ASL sentences. J and Z use motion, so they are not classified by this static handshape model. This is a prototype for practice, not a replacement for Deaf-led ASL education or an accessibility service.
 

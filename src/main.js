@@ -179,11 +179,46 @@ $('show-message').addEventListener('click', () => {
 });
 $('close-listener').addEventListener('click', closeListener);
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !listenerView.hidden) closeListener(); });
-document.querySelectorAll('[data-phrase]').forEach(button => button.addEventListener('click', () => {
-  const phrase = button.dataset.phrase;
+function insertPhrase(phrase) {
   message.value = message.value.trim() ? `${message.value.trim()} ${phrase}`.slice(0, message.maxLength) : phrase;
   announce(`Added quick phrase: ${phrase}`);
-}));
+}
+document.querySelectorAll('[data-phrase]').forEach(button => button.addEventListener('click', () => insertPhrase(button.dataset.phrase)));
+
+const phraseKey = 'samvadini.phrases.v1';
+let customPhrases = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(phraseKey) || '[]');
+  if (Array.isArray(saved)) customPhrases = saved.filter(item => typeof item === 'string' && item.length > 0 && item.length <= 80).slice(0, 6);
+} catch { /* Private browsing can block storage. Phrases still work for this visit. */ }
+function savePhrases() { try { localStorage.setItem(phraseKey, JSON.stringify(customPhrases)); } catch { announce('Phrase saved for this visit only. Browser storage is unavailable.'); } }
+function renderPhrases() {
+  const list = $('custom-phrases');
+  list.replaceChildren();
+  customPhrases.forEach((phrase, index) => {
+    const row = document.createElement('span');
+    row.className = 'saved-phrase';
+    const use = document.createElement('button');
+    use.type = 'button'; use.textContent = phrase; use.title = `Add ${phrase}`;
+    use.addEventListener('click', () => insertPhrase(phrase));
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'remove-phrase'; remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remove phrase: ${phrase}`);
+    remove.addEventListener('click', () => { customPhrases.splice(index, 1); savePhrases(); renderPhrases(); announce('Phrase removed'); });
+    row.append(use, remove); list.append(row);
+  });
+  $('phrase-input').disabled = customPhrases.length >= 6;
+  $('phrase-form').querySelector('button').disabled = customPhrases.length >= 6;
+  $('phrase-input').placeholder = customPhrases.length >= 6 ? 'Six phrase limit reached' : 'Add a personal phrase';
+}
+$('phrase-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const phrase = $('phrase-input').value.trim().replace(/\s+/g, ' ');
+  if (!phrase || customPhrases.length >= 6) return;
+  if (customPhrases.some(item => item.toLocaleLowerCase() === phrase.toLocaleLowerCase())) return announce('Phrase already saved');
+  customPhrases.push(phrase); savePhrases(); renderPhrases(); $('phrase-input').value = ''; announce('Personal phrase saved');
+});
+renderPhrases();
 $('new-prompt').addEventListener('click', () => {
   let next; do { next = letters[Math.floor(Math.random()*letters.length)]; } while (next === previousPrompt);
   previousPrompt = next; $('prompt-letter').textContent = next; $('prompt-label').textContent = 'Try signing this letter.';
