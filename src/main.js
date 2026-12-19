@@ -14,6 +14,7 @@ const letters = 'ABCDEFGHIKLMNOPQRSTUVWXY';
 const connections = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 let classifier, landmarker, stream, frameId, lastVideoTime = -1, lastDetectAt = 0;
 let stableLetter = '', candidate = '', candidateFrames = 0, previousPrompt = '';
+let autoArmed = true, noHandFrames = 0;
 
 function announce(text) { announcer.textContent = text; }
 
@@ -82,14 +83,23 @@ function drawHand(points) {
   for (const p of points) { ctx.beginPath(); ctx.arc(p.x*canvas.width,p.y*canvas.height,Math.max(3,canvas.width/190),0,Math.PI*2); ctx.fill(); }
 }
 
-function renderPrediction(result) {
+export function renderPrediction(result) {
   const recognized = result && result.confidence >= 0.65 ? result.letter : '';
   if (recognized && recognized === candidate) candidateFrames++;
   else { candidate = recognized; candidateFrames = recognized ? 1 : 0; }
   stableLetter = candidateFrames >= 5 ? candidate : '';
+  if (!result) {
+    noHandFrames++;
+    if (noHandFrames >= 4) autoArmed = true;
+  } else noHandFrames = 0;
+  if ($('auto-capture').checked && autoArmed && candidateFrames >= 12 && result?.confidence >= 0.85 && message.value.length < message.maxLength) {
+    message.value += candidate;
+    autoArmed = false;
+    announce(`Added ${candidate}. Move your hand out of frame before the next letter.`);
+  }
   $('detected').hidden = !result;
   $('letter').textContent = result?.letter || '—';
-  $('confidence').textContent = stableLetter ? 'Ready to add' : result ? 'Hold your sign steady' : '';
+  $('confidence').textContent = !autoArmed ? 'Added · move hand away' : stableLetter ? $('auto-capture').checked ? 'Hold to add' : 'Ready to add' : result ? 'Hold your sign steady' : '';
   add.disabled = !stableLetter;
   const match = stableLetter && stableLetter === $('prompt-letter').textContent;
   $('prompt-label').textContent = match ? 'Nice work — you found the handshape!' : 'Try signing this letter.';
@@ -118,6 +128,7 @@ function stopCamera() {
   indicator.textContent = 'Camera off'; indicator.classList.remove('on');
   $('placeholder').hidden = false; $('stage').classList.remove('live');
   renderPrediction(null); ctx.clearRect(0,0,canvas.width,canvas.height);
+  autoArmed = true; noHandFrames = 0;
 }
 
 toggle.addEventListener('click', async () => {
@@ -140,7 +151,7 @@ toggle.addEventListener('click', async () => {
   }
 });
 
-add.addEventListener('click', () => { if (!stableLetter) return; message.value += stableLetter; announce(`Added ${stableLetter}`); });
+add.addEventListener('click', () => { if (!stableLetter || message.value.length >= message.maxLength) return; message.value += stableLetter; autoArmed = false; announce(`Added ${stableLetter}`); });
 $('space').addEventListener('click', () => { message.value += ' '; message.focus(); });
 $('backspace').addEventListener('click', () => { message.value = message.value.slice(0,-1); message.focus(); });
 $('clear').addEventListener('click', () => { message.value = ''; announce('Message cleared'); message.focus(); });
@@ -149,12 +160,30 @@ $('copy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(message.value); announce('Message copied'); $('copy').textContent = '✓  Copied'; setTimeout(() => $('copy').textContent = '▢   Copy', 1600); }
   catch { announce('Copy is unavailable. Select the text and copy it manually.'); }
 });
-$('speak').addEventListener('click', () => {
+function speakMessage() {
   if (!message.value.trim()) return announce('Add a message before speaking');
   if (!('speechSynthesis' in window)) return announce('Speech is unavailable in this browser');
   speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(message.value); utterance.rate = 0.9; speechSynthesis.speak(utterance);
   announce('Speaking message');
+}
+$('speak').addEventListener('click', speakMessage);
+$('speak-primary').addEventListener('click', speakMessage);
+$('listener-speak').addEventListener('click', speakMessage);
+
+const listenerView = $('listener-view');
+function closeListener() { listenerView.hidden = true; $('app').inert = false; document.body.classList.remove('showing-listener'); $('show-message').focus(); }
+$('show-message').addEventListener('click', () => {
+  if (!message.value.trim()) return announce('Add a message before showing it');
+  $('listener-message').textContent = message.value;
+  listenerView.hidden = false; $('app').inert = true; document.body.classList.add('showing-listener'); $('close-listener').focus();
 });
+$('close-listener').addEventListener('click', closeListener);
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !listenerView.hidden) closeListener(); });
+document.querySelectorAll('[data-phrase]').forEach(button => button.addEventListener('click', () => {
+  const phrase = button.dataset.phrase;
+  message.value = message.value.trim() ? `${message.value.trim()} ${phrase}`.slice(0, message.maxLength) : phrase;
+  announce(`Added quick phrase: ${phrase}`);
+}));
 $('new-prompt').addEventListener('click', () => {
   let next; do { next = letters[Math.floor(Math.random()*letters.length)]; } while (next === previousPrompt);
   previousPrompt = next; $('prompt-letter').textContent = next; $('prompt-label').textContent = 'Try signing this letter.';

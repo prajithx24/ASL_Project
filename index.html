@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#111b2c" />
-    <meta name="description" content="Practice ASL fingerspelling with private, on-device handshape recognition." />
-    <title>ASL Studio — Fingerspelling practice</title>
+    <meta name="description" content="Compose and share a message with on-device ASL fingerspelling, text, and speech." />
+    <title>ASL Studio — Compose and share</title>
   </head>
   <body>
     <div id="app">
@@ -16,9 +16,9 @@
 
       <main id="home">
         <section class="intro" aria-labelledby="title">
-          <div class="eyebrow"><span class="pulse-dot"></span> PRIVATE, ON-DEVICE PRACTICE</div>
-          <h1 id="title">Learn the shape.<br /><em>See the letter.</em></h1>
-          <p>Explore ASL fingerspelling with live hand tracking, instant feedback, and a space to build your message. Your camera stays on your device.</p>
+          <div class="eyebrow"><span class="pulse-dot"></span> PRIVATE, ON-DEVICE COMMUNICATION</div>
+          <h1 id="title">Build your message.<br /><em>Let it be heard.</em></h1>
+          <p>Spell with your hand or type, then show your message in large text or have your device speak it aloud. Your camera stays on your device.</p>
         </section>
 
         <section class="workspace" aria-label="Fingerspelling workspace">
@@ -32,16 +32,19 @@
               <div class="detected" id="detected" hidden><span class="detected-label">DETECTED LETTER</span><strong id="letter">—</strong><span id="confidence">Hold your sign steady</span></div>
             </div>
             <div class="camera-actions"><button id="camera-toggle" class="button primary" type="button">Start camera <span aria-hidden="true">↗</span></button><span id="camera-help">Camera access is requested only when you start.</span></div>
+            <label class="auto-capture"><input id="auto-capture" type="checkbox" checked /><span><strong>Automatically add held letters</strong><small>Hold a sign steady, then move your hand out of frame before the next letter.</small></span></label>
           </div>
 
           <div class="side-stack">
             <div class="message-card">
-              <div class="card-head"><div><span class="kicker">02 / COMPOSE</span><h2>Build your message</h2></div><span class="tiny-icon" aria-hidden="true">✦</span></div>
-              <p>Hold a recognized letter steady, then add it to your message. You can also type to edit.</p>
+              <div class="card-head"><div><span class="kicker">02 / COMMUNICATE</span><h2>Your message</h2></div><span class="tiny-icon" aria-hidden="true">✦</span></div>
+              <p>Sign one letter at a time or type directly. Review and correct your message before sharing.</p>
               <label class="field-label" for="message">YOUR TEXT</label>
               <textarea id="message" placeholder="Your message appears here…" maxlength="500" spellcheck="false"></textarea>
               <div class="message-actions"><button id="add-letter" class="button primary" type="button" disabled>Add letter <span aria-hidden="true">＋</span></button><button id="space" class="button secondary" type="button">Space</button><button id="backspace" class="button secondary" type="button" aria-label="Delete last character">⌫</button></div>
+              <div class="share-actions"><button id="show-message" class="button primary" type="button">Show to someone <span aria-hidden="true">↗</span></button><button id="speak-primary" class="button secondary" type="button">Speak aloud</button></div>
               <div class="utility-actions"><button id="speak" type="button">◖)) &nbsp; Speak</button><button id="copy" type="button">▢ &nbsp; Copy</button><button id="clear" type="button">× &nbsp; Clear</button></div>
+              <div class="quick-phrases"><span class="field-label">QUICK PHRASES</span><div><button type="button" data-phrase="Please give me a moment.">Please give me a moment</button><button type="button" data-phrase="I need help.">I need help</button><button type="button" data-phrase="Thank you.">Thank you</button></div></div>
               <span class="sr-only" id="announcement" role="status" aria-live="polite"></span>
             </div>
             <div class="practice-card"><div><span class="kicker">03 / PRACTICE PROMPT</span><h2 id="prompt-letter">A</h2><p id="prompt-label">Try signing this letter.</p></div><button id="new-prompt" class="prompt-button" type="button" aria-label="Try another letter">↻</button></div>
@@ -52,6 +55,7 @@
       </main>
       <footer><span>ASL Studio · A learning prototype</span><span>Made with care for accessible communication.</span></footer>
     </div>
+    <div id="listener-view" class="listener-view" role="dialog" aria-modal="true" aria-label="Message for listener" hidden><div class="listener-top"><span>ASL Studio · Message</span><button id="close-listener" type="button" aria-label="Close message view">Close ×</button></div><p id="listener-message"></p><div class="listener-bottom"><button id="listener-speak" class="button primary" type="button">Speak aloud</button><span>Turn your screen toward the person you’re speaking with.</span></div></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
