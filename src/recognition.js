@@ -22,6 +22,22 @@ export function personalMatch(vector, samples, base) {
   return safe ? { letter: nearest.letter, confidence: 0.9, personalized: true } : base;
 }
 
+export function letterConsensus(history) {
+  const recent = history.slice(-12);
+  const votes = new Map();
+  for (const result of recent) if (result.confidence >= 0.55) {
+    const item = votes.get(result.letter) || {count:0, total:0};
+    item.count++; item.total += result.confidence;
+    votes.set(result.letter, item);
+  }
+  const ranked = [...votes].sort((a,b) => b[1].count-a[1].count);
+  if (!ranked.length) return {letter:'', ready:false};
+  const [letter, winning] = ranked[0];
+  const stable = winning.count >= 5 && winning.count >= recent.length * 0.65 && winning.total / winning.count >= 0.6;
+  const ready = stable && recent.length === 12 && winning.count >= 9 && winning.total / winning.count >= 0.7 && recent.slice(-2).some(item => item.letter === letter);
+  return {letter: stable ? letter : '', ready};
+}
+
 function resample(points, count = 16) {
   const lengths = [0];
   for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + Math.hypot(points[i].x-points[i-1].x, points[i].y-points[i-1].y));

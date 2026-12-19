@@ -1,9 +1,32 @@
 {
-  "boris_holdout_accuracy": 1.0,
-  "jai_holdout_accuracy": 0.9541,
+  "boris_holdout_accuracy": 0.9995,
+  "jai_holdout_accuracy": 0.9622,
   "boris_train_samples": 7762,
   "boris_test_samples": 1941,
   "jai_train_samples": 1476,
   "jai_test_samples": 370,
+  "utsav_train_samples": 1920,
+  "utsav_test_samples": 480,
+  "utsav_holdout_accuracy": 1.0,
+  "training_augmentation": "Horizontal mirroring of training examples; Jaisurya N training rows repeated 16 times before mirroring.",
+  "target_letter_recall": {
+    "R": {
+      "jai": 1.0,
+      "utsav": 1.0
+    },
+    "G": {
+      "jai": 1.0,
+      "utsav": 1.0
+    },
+    "N": {
+      "jai": 0.75,
+      "utsav": 1.0
+    },
+    "U": {
+      "jai": 0.833,
+      "utsav": 1.0
+    }
+  },
+  "evaluation_note": "Frame-level splits can contain adjacent frames from the same signer; scores do not measure unseen-signer performance.",
   "classes": "ABCDEFGHIKLMNOPQRSTUVWXY"
 }

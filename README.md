@@ -29,14 +29,15 @@ Training data:
 
 - [ASL Alphabet Hand Landmarks](https://www.kaggle.com/datasets/borisgraudt/asl-alphabet-hand-landmarks) by Boris Graudt, CC0, 10,508 samples across 26 classes.
 - [Sign Language Landmarks](https://www.kaggle.com/datasets/jaisuryaprabu/sign-language-landmarks) by Jaisurya Prabu, Apache 2.0, 2,203 samples across 26 classes.
+- [ASL Static and Dynamic Gesture Landmarks](https://www.kaggle.com/datasets/utsav2407/asl-static-and-dynamic-gesture-landmarks) by Utsav, Apache 2.0, 100 static samples per class plus J/Z sequence examples. The static samples are used for the classifier; the J/Z sequence data does not preserve hand translation, so it is not used for the guided motion check.
 
-J and Z were excluded from training because a still landmark frame cannot represent their movement. Data for the remaining 24 classes was split 80/20 within each source using stratification and random seed 42. The held-out scores in `model_metrics.json` are **100.0%** for 1,941 Boris samples and **95.4%** for 370 Jaisurya samples. These are sample-level tests; adjacent frames and signers may overlap between train and test. A Boris-only model reached just **10.6%** on the separate Jaisurya source. The combined model's real-world generalization is therefore unverified, and no live-camera accuracy claim is made.
+J and Z were excluded from static training because a still landmark frame cannot represent their movement. Data for the remaining 24 classes was split 80/20 within each source using stratification and random seed 42. Training examples were mirrored horizontally. The Jaisurya training split has few N examples, so those training rows were repeated; held-out rows were never repeated or used for training. The held-out scores in `model_metrics.json` are **99.95%** for 1,941 Boris samples, **96.22%** for 370 Jaisurya samples, and **100%** for 480 Utsav samples. The Utsav dataset contains sequential frames, and frame-level splits can place near-duplicates on both sides. These scores do **not** measure unseen-signer or live-camera performance. Before the new source was added, the old model scored only **62.6%** on its static samples, including **18% R** and **0% G**. The new model covers this source, but that is not proof of real-world accuracy.
 
 To reproduce training, install Python dependencies and download the dataset archives separately:
 
 ```bash
 python -m pip install -r requirements.txt
-python training_pipeline.py --boris path/to/boris.zip --jai path/to/jai.zip
+python training_pipeline.py --boris path/to/boris.zip --jai path/to/jai.zip --utsav path/to/utsav.zip
 ```
 
 The original desktop webcam flow is available after training with `python live_inference.py`; press Q to quit. The web app uses the exported JSON model and needs no Python server.

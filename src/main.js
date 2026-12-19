@@ -1,5 +1,5 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
-import { normalize, personalMatch, recognizeMotion } from './recognition.js';
+import { normalize, personalMatch, recognizeMotion, letterConsensus } from './recognition.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +14,7 @@ const announcer = $('announcement');
 const letters = 'ABCDEFGHIKLMNOPQRSTUVWXY';
 const connections = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 let classifier, landmarker, stream, frameId, lastVideoTime = -1, lastDetectAt = 0;
-let stableLetter = '', candidate = '', candidateFrames = 0, previousPrompt = '';
+let stableLetter = '', predictionHistory = [], previousPrompt = '';
 let autoArmed = true, noHandFrames = 0;
 const calibrationKey = 'samvadini.calibration.v1';
 let calibration = {}, calibrationTarget = '', calibrationFrames = [], motionStartedAt = 0, motionFrames = [], motionSuggestion = '';
@@ -36,7 +36,7 @@ function showCalibration() {
 }
 showCalibration();
 
-function classify(points) {
+export function classify(points) {
   const vector = normalize(points);
   let values = vector.map((v, i) => (v-classifier.mean[i])/classifier.scale[i]);
   classifier.weights.forEach((weights, layer) => {
@@ -147,21 +147,22 @@ $('confirm-motion').addEventListener('click', () => {
 });
 
 export function renderPrediction(result) {
-  const recognized = result && result.confidence >= 0.65 ? result.letter : '';
-  if (recognized && recognized === candidate) candidateFrames++;
-  else { candidate = recognized; candidateFrames = recognized ? 1 : 0; }
-  stableLetter = candidateFrames >= 5 ? candidate : '';
+  if (result) predictionHistory.push(result);
+  else predictionHistory = [];
+  if (predictionHistory.length > 12) predictionHistory.shift();
+  const decision = letterConsensus(predictionHistory);
+  stableLetter = decision.letter;
   if (!result) {
     noHandFrames++;
     if (noHandFrames >= 4) autoArmed = true;
   } else noHandFrames = 0;
-  if ($('auto-capture').checked && autoArmed && candidateFrames >= 12 && result?.confidence >= 0.85 && message.value.length < message.maxLength) {
-    message.value += candidate;
+  if ($('auto-capture').checked && autoArmed && decision.ready && message.value.length < message.maxLength) {
+    message.value += stableLetter;
     autoArmed = false;
-    announce(`Added ${candidate}. Move your hand out of frame before the next letter.`);
+    announce(`Added ${stableLetter}. Move your hand out of frame before the next letter.`);
   }
   $('detected').hidden = !result;
-  $('letter').textContent = result?.letter || '—';
+  $('letter').textContent = stableLetter || result?.letter || '—';
   $('confidence').textContent = !autoArmed ? 'Added · move hand away' : stableLetter ? $('auto-capture').checked ? 'Hold to add' : 'Ready to add' : result ? 'Hold your sign steady' : '';
   add.disabled = !stableLetter;
   const match = stableLetter && stableLetter === $('prompt-letter').textContent;

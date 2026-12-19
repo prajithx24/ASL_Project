@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { personalMatch, recognizeMotion } from '../src/recognition.js';
+import { personalMatch, recognizeMotion, letterConsensus } from '../src/recognition.js';
 
 const interpolate = (vertices) => Array.from({length: 25}, (_, i) => {
   const t = i / 24 * (vertices.length - 1), k = Math.min(Math.floor(t), vertices.length - 2), f = t-k;
@@ -28,4 +28,10 @@ test('guided motion finds J and Z reference paths, but rejects a still hand', ()
   assert.equal(recognizeMotion(j)?.letter, 'J');
   assert.equal(recognizeMotion(z)?.letter, 'Z');
   assert.equal(recognizeMotion(frames([[0,0],[0,0],[0,0]], 'J')), null);
+});
+
+test('letter consensus tolerates a brief prediction flicker', () => {
+  const history = Array.from({length:12}, (_, i) => ({letter: i === 4 || i === 8 ? 'V' : 'U', confidence:.82}));
+  assert.deepEqual(letterConsensus(history), {letter:'U',ready:true});
+  assert.deepEqual(letterConsensus(history.slice(0,4)), {letter:'',ready:false});
 });
