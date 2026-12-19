@@ -1,0 +1,9 @@
+{
+  "boris_holdout_accuracy": 1.0,
+  "jai_holdout_accuracy": 0.9541,
+  "boris_train_samples": 7762,
+  "boris_test_samples": 1941,
+  "jai_train_samples": 1476,
+  "jai_test_samples": 370,
+  "classes": "ABCDEFGHIKLMNOPQRSTUVWXY"
+}

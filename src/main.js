@@ -1,0 +1,164 @@
+import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import './style.css';
+
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const canvas = $('overlay');
+const ctx = canvas.getContext('2d');
+const toggle = $('camera-toggle');
+const indicator = $('camera-indicator');
+const message = $('message');
+const add = $('add-letter');
+const announcer = $('announcement');
+const letters = 'ABCDEFGHIKLMNOPQRSTUVWXY';
+const connections = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let classifier, landmarker, stream, frameId, lastVideoTime = -1, lastDetectAt = 0;
+let stableLetter = '', candidate = '', candidateFrames = 0, previousPrompt = '';
+
+function announce(text) { announcer.textContent = text; }
+
+function normalize(landmarks) {
+  const wrist = landmarks[0];
+  const distances = landmarks.map(({x,y,z}) => Math.hypot(x-wrist.x,y-wrist.y,z-wrist.z));
+  const scale = Math.max(...distances, 1e-6);
+  return landmarks.flatMap(({x,y,z}) => [(x-wrist.x)/scale,(y-wrist.y)/scale,(z-wrist.z)/scale]);
+}
+
+function classify(points) {
+  let values = normalize(points).map((v, i) => (v-classifier.mean[i])/classifier.scale[i]);
+  classifier.weights.forEach((weights, layer) => {
+    const next = classifier.biases[layer].slice();
+    for (let i = 0; i < values.length; i++) for (let j = 0; j < next.length; j++) next[j] += values[i] * weights[i][j];
+    values = layer === classifier.weights.length - 1 ? next : next.map(v => Math.max(0, v));
+  });
+  const peak = Math.max(...values);
+  const exp = values.map(v => Math.exp(v-peak));
+  const total = exp.reduce((a,b) => a+b, 0);
+  const index = exp.indexOf(Math.max(...exp));
+  return { letter: classifier.classes[index], confidence: exp[index]/total };
+}
+
+async function loadModels() {
+  if (landmarker && classifier) return;
+  toggle.textContent = 'Loading model…';
+  toggle.disabled = true;
+  try {
+    const [model, vision] = await Promise.all([
+      fetch('/models/classifier.json').then(r => { if (!r.ok) throw new Error('Could not load classifier'); return r.json(); }),
+      FilesetResolver.forVisionTasks('/wasm'),
+    ]);
+    classifier = model;
+    landmarker = await HandLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: '/models/hand_landmarker.task', delegate: 'GPU' },
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.6,
+    });
+  } catch (error) {
+    // Some devices cannot create the GPU delegate; CPU still works.
+    if (classifier && error.message !== 'Could not load classifier') {
+      const vision = await FilesetResolver.forVisionTasks('/wasm');
+      landmarker = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: '/models/hand_landmarker.task', delegate: 'CPU' },
+        runningMode: 'VIDEO', numHands: 1,
+      });
+    } else throw error;
+  } finally {
+    toggle.disabled = false;
+  }
+}
+
+function drawHand(points) {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle = '#b4f2d0'; ctx.lineWidth = Math.max(2, canvas.width/300);
+  ctx.fillStyle = '#d7ffe6';
+  for (const [a,b] of connections) {
+    ctx.beginPath(); ctx.moveTo(points[a].x*canvas.width,points[a].y*canvas.height);
+    ctx.lineTo(points[b].x*canvas.width,points[b].y*canvas.height); ctx.stroke();
+  }
+  for (const p of points) { ctx.beginPath(); ctx.arc(p.x*canvas.width,p.y*canvas.height,Math.max(3,canvas.width/190),0,Math.PI*2); ctx.fill(); }
+}
+
+function renderPrediction(result) {
+  const recognized = result && result.confidence >= 0.65 ? result.letter : '';
+  if (recognized && recognized === candidate) candidateFrames++;
+  else { candidate = recognized; candidateFrames = recognized ? 1 : 0; }
+  stableLetter = candidateFrames >= 5 ? candidate : '';
+  $('detected').hidden = !result;
+  $('letter').textContent = result?.letter || '—';
+  $('confidence').textContent = stableLetter ? 'Ready to add' : result ? 'Hold your sign steady' : '';
+  add.disabled = !stableLetter;
+  const match = stableLetter && stableLetter === $('prompt-letter').textContent;
+  $('prompt-label').textContent = match ? 'Nice work — you found the handshape!' : 'Try signing this letter.';
+  document.querySelector('.practice-card').classList.toggle('matched', Boolean(match));
+}
+
+function loop() {
+  if (!stream) return;
+  if (video.readyState >= 2 && video.currentTime !== lastVideoTime && performance.now() - lastDetectAt >= 70) {
+    lastDetectAt = performance.now();
+    lastVideoTime = video.currentTime;
+    try {
+      const result = landmarker.detectForVideo(video, performance.now());
+      const points = result.landmarks?.[0];
+      if (points) { drawHand(points); renderPrediction(classify(points)); }
+      else { ctx.clearRect(0,0,canvas.width,canvas.height); renderPrediction(null); }
+    } catch (error) { console.error('Recognition paused:', error); stopCamera(); showError('Recognition stopped. Please try starting the camera again.'); return; }
+  }
+  frameId = requestAnimationFrame(loop);
+}
+
+function showError(text) { $('camera-error').textContent = text; $('camera-error').hidden = false; announce(text); }
+function stopCamera() {
+  cancelAnimationFrame(frameId); stream?.getTracks().forEach(track => track.stop()); stream = null;
+  video.srcObject = null; toggle.textContent = 'Start camera ↗';
+  indicator.textContent = 'Camera off'; indicator.classList.remove('on');
+  $('placeholder').hidden = false; $('stage').classList.remove('live');
+  renderPrediction(null); ctx.clearRect(0,0,canvas.width,canvas.height);
+}
+
+toggle.addEventListener('click', async () => {
+  if (stream) { stopCamera(); return; }
+  $('camera-error').hidden = true;
+  if (!navigator.mediaDevices?.getUserMedia) { showError('Camera access requires HTTPS or localhost and a supported browser.'); return; }
+  try {
+    await loadModels();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 720 } } });
+    video.srcObject = stream;
+    await video.play();
+    $('placeholder').hidden = true; $('stage').classList.add('live');
+    indicator.textContent = 'Camera live'; indicator.classList.add('on');
+    toggle.textContent = 'Stop camera';
+    lastVideoTime = -1; loop(); announce('Camera started. Hold one hand in frame.');
+  } catch (error) {
+    stopCamera();
+    showError(error.name === 'NotAllowedError' ? 'Camera permission was denied. Allow access in your browser and try again.' : 'Could not start the camera or recognition model. Check camera access and try again.');
+    console.error(error);
+  }
+});
+
+add.addEventListener('click', () => { if (!stableLetter) return; message.value += stableLetter; announce(`Added ${stableLetter}`); });
+$('space').addEventListener('click', () => { message.value += ' '; message.focus(); });
+$('backspace').addEventListener('click', () => { message.value = message.value.slice(0,-1); message.focus(); });
+$('clear').addEventListener('click', () => { message.value = ''; announce('Message cleared'); message.focus(); });
+$('copy').addEventListener('click', async () => {
+  if (!message.value) return announce('Nothing to copy yet');
+  try { await navigator.clipboard.writeText(message.value); announce('Message copied'); $('copy').textContent = '✓  Copied'; setTimeout(() => $('copy').textContent = '▢   Copy', 1600); }
+  catch { announce('Copy is unavailable. Select the text and copy it manually.'); }
+});
+$('speak').addEventListener('click', () => {
+  if (!message.value.trim()) return announce('Add a message before speaking');
+  if (!('speechSynthesis' in window)) return announce('Speech is unavailable in this browser');
+  speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(message.value); utterance.rate = 0.9; speechSynthesis.speak(utterance);
+  announce('Speaking message');
+});
+$('new-prompt').addEventListener('click', () => {
+  let next; do { next = letters[Math.floor(Math.random()*letters.length)]; } while (next === previousPrompt);
+  previousPrompt = next; $('prompt-letter').textContent = next; $('prompt-label').textContent = 'Try signing this letter.';
+  document.querySelector('.practice-card').classList.remove('matched'); announce(`Practice letter ${next}`);
+});
+previousPrompt = $('prompt-letter').textContent;
+window.addEventListener('pagehide', stopCamera);

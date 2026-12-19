@@ -1,0 +1,9 @@
+node_modules/
+dist/
+public/wasm/
+/models/
+*.pyc
+__pycache__/
+.vercel/
+
+.vercel

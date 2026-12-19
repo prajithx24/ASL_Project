@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#111b2c" />
+    <meta name="description" content="Practice ASL fingerspelling with private, on-device handshape recognition." />
+    <title>ASL Studio — Fingerspelling practice</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="#home" aria-label="ASL Studio home"><span class="brand-mark">A<span>✳</span></span><span>ASL<span class="brand-light">Studio</span></span></a>
+        <a class="top-link" href="#about">About this prototype <span aria-hidden="true">↗</span></a>
+      </header>
+
+      <main id="home">
+        <section class="intro" aria-labelledby="title">
+          <div class="eyebrow"><span class="pulse-dot"></span> PRIVATE, ON-DEVICE PRACTICE</div>
+          <h1 id="title">Learn the shape.<br /><em>See the letter.</em></h1>
+          <p>Explore ASL fingerspelling with live hand tracking, instant feedback, and a space to build your message. Your camera stays on your device.</p>
+        </section>
+
+        <section class="workspace" aria-label="Fingerspelling workspace">
+          <div class="camera-card">
+            <div class="card-head"><div><span class="kicker">01 / LIVE STUDIO</span><h2>Your hand, in focus</h2></div><span id="camera-indicator" class="status-pill">Camera off</span></div>
+            <div class="camera-stage" id="stage">
+              <video id="video" autoplay playsinline muted aria-label="Live camera view"></video>
+              <canvas id="overlay" aria-hidden="true"></canvas>
+              <div class="camera-placeholder" id="placeholder"><div class="hand-icon" aria-hidden="true">✋</div><strong>Ready when you are</strong><span>Place one hand in frame to begin practicing.</span></div>
+              <div class="camera-error" id="camera-error" role="alert" hidden></div>
+              <div class="detected" id="detected" hidden><span class="detected-label">DETECTED LETTER</span><strong id="letter">—</strong><span id="confidence">Hold your sign steady</span></div>
+            </div>
+            <div class="camera-actions"><button id="camera-toggle" class="button primary" type="button">Start camera <span aria-hidden="true">↗</span></button><span id="camera-help">Camera access is requested only when you start.</span></div>
+          </div>
+
+          <div class="side-stack">
+            <div class="message-card">
+              <div class="card-head"><div><span class="kicker">02 / COMPOSE</span><h2>Build your message</h2></div><span class="tiny-icon" aria-hidden="true">✦</span></div>
+              <p>Hold a recognized letter steady, then add it to your message. You can also type to edit.</p>
+              <label class="field-label" for="message">YOUR TEXT</label>
+              <textarea id="message" placeholder="Your message appears here…" maxlength="500" spellcheck="false"></textarea>
+              <div class="message-actions"><button id="add-letter" class="button primary" type="button" disabled>Add letter <span aria-hidden="true">＋</span></button><button id="space" class="button secondary" type="button">Space</button><button id="backspace" class="button secondary" type="button" aria-label="Delete last character">⌫</button></div>
+              <div class="utility-actions"><button id="speak" type="button">◖)) &nbsp; Speak</button><button id="copy" type="button">▢ &nbsp; Copy</button><button id="clear" type="button">× &nbsp; Clear</button></div>
+              <span class="sr-only" id="announcement" role="status" aria-live="polite"></span>
+            </div>
+            <div class="practice-card"><div><span class="kicker">03 / PRACTICE PROMPT</span><h2 id="prompt-letter">A</h2><p id="prompt-label">Try signing this letter.</p></div><button id="new-prompt" class="prompt-button" type="button" aria-label="Try another letter">↻</button></div>
+          </div>
+        </section>
+
+        <section id="about" class="about" aria-labelledby="about-title"><div><span class="kicker">A THOUGHTFUL START</span><h2 id="about-title">What this can<br /><em>and cannot do.</em></h2></div><div><p>This prototype recognizes <strong>24 static ASL handshapes</strong> (A–I, K–Y). J and Z require motion and are not classified. It is a fingerspelling practice tool, not a full ASL interpreter or substitute for learning from Deaf educators.</p><p>Hand landmarks and recognition run in your browser. No camera frames or messages are sent to a server. Recognition can vary with lighting, camera angle, hand position, and signer.</p><a href="https://www.nad.org/resources/american-sign-language/learning-american-sign-language/" target="_blank" rel="noopener noreferrer">Explore ASL learning resources <span aria-hidden="true">↗</span></a></div></section>
+      </main>
+      <footer><span>ASL Studio · A learning prototype</span><span>Made with care for accessible communication.</span></footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

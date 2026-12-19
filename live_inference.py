@@ -1,49 +1,50 @@
-# live_inference.py
+"""Optional desktop webcam preview. Press Q to quit."""
+
+from pathlib import Path
+import time
 
 import cv2
+import joblib
 import mediapipe as mp
 import numpy as np
-import joblib
 
-# Load trained model
-model = joblib.load('models/asl_random_forest.pkl')
+from training_pipeline import LETTERS, features
 
-# Mediapipe hands setup
-mp_hands = mp.solutions.hands
-mp_drawing = mp.solutions.drawing_utils
+ROOT = Path(__file__).parent
+model_path = ROOT / "models" / "asl_static_letters.joblib"
+if not model_path.exists():
+    raise SystemExit("Model missing. Follow README to download data and run training_pipeline.py first.")
 
-hands = mp_hands.Hands(static_image_mode=False, max_num_hands=1, min_detection_confidence=0.7)
-cap = cv2.VideoCapture(0)
+model = joblib.load(model_path)
+options = mp.tasks.vision.HandLandmarkerOptions(
+    base_options=mp.tasks.BaseOptions(model_asset_path=str(ROOT / "public/models/hand_landmarker.task")),
+    running_mode=mp.tasks.vision.RunningMode.VIDEO,
+    num_hands=1,
+)
+camera = cv2.VideoCapture(0)
+if not camera.isOpened():
+    raise SystemExit("Could not open the webcam.")
 
-def extract_landmarks(results):
-    if results.multi_hand_landmarks:
-        landmarks = results.multi_hand_landmarks[0]
-        return np.array([[lm.x, lm.y, lm.z] for lm in landmarks.landmark]).flatten()
-    return None
-
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
-
-    frame = cv2.flip(frame, 1)
-    image_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    results = hands.process(image_rgb)
-
-    if results.multi_hand_landmarks:
-        for hand_landmarks in results.multi_hand_landmarks:
-            mp_drawing.draw_landmarks(frame, hand_landmarks, mp_hands.HAND_CONNECTIONS)
-
-        landmarks = extract_landmarks(results)
-        if landmarks is not None and len(landmarks) == model.n_features_in_:
-            prediction = model.predict([landmarks])[0]
-            cv2.putText(frame, f"Prediction: {prediction}", (10, 40),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-
-    cv2.imshow("ASL Live Recognition", frame)
-
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
-
-cap.release()
-cv2.destroyAllWindows()
+try:
+    with mp.tasks.vision.HandLandmarker.create_from_options(options) as detector:
+        while True:
+            ok, frame = camera.read()
+            if not ok:
+                break
+            frame = cv2.flip(frame, 1)
+            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+            result = detector.detect_for_video(image, int(time.monotonic() * 1000))
+            if result.hand_landmarks:
+                points = result.hand_landmarks[0]
+                vector = np.array([[p.x, p.y, p.z] for p in points])
+                probabilities = model.predict_proba(features(vector))[0]
+                index = int(np.argmax(probabilities))
+                label = f"{LETTERS[index]} ({probabilities[index]:.0%})"
+                cv2.putText(frame, label, (20, 45), cv2.FONT_HERSHEY_SIMPLEX, 1, (80, 245, 170), 2)
+            cv2.imshow("ASL Studio - static fingerspelling", frame)
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+finally:
+    camera.release()
+    cv2.destroyAllWindows()
