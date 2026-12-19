@@ -4,9 +4,11 @@ A private, browser-based **ASL fingerspelling communication prototype**. It trac
 
 To communicate, the user can start the camera, hold a sign until its letter is added, move their hand out of frame, then sign the next letter. They can also type, use quick phrases, and correct the text. **Show to someone** opens a large, high-contrast message view; **Speak aloud** uses the device's speech engine. Automatic letter capture can be turned off for manual control.
 
-Users can save up to six personal phrase shortcuts on their own device. These are text shortcuts, **not** recognized ASL signs. Supporting J and Z from the camera requires tracking a short sequence of landmarks and training or validating a motion classifier. Recognizing words or phrases requires a separate labeled video dataset and evaluation across different signers, lighting, and camera angles. The current still-frame classifier cannot do that reliably.
+Users can save up to six personal phrase shortcuts on their own device. These are text shortcuts, **not** recognized ASL signs. Recognizing words or phrases requires a separate labeled video dataset and evaluation across different signers, lighting, and camera angles. The current still-frame classifier cannot do that reliably.
 
-**Scope:** This does not translate ASL sentences. J and Z use motion, so they are not classified by this static handshape model. This is a prototype for practice, not a replacement for Deaf-led ASL education or an accessibility service.
+The **Improve recognition** panel lets a user capture local landmark examples for R, G, N, and U. Very close matches can override the general classifier. Samples remain in browser storage and can be cleared. This is personalized tuning, not a tested improvement for every signer. R and U are visually similar, so calibrating both and reviewing results is especially important. The guided J/Z check records about two seconds of landmarks and compares fingertip paths with simple curve and zigzag templates; no video is stored. It is experimental and will show a suggestion only when movement and handshape checks pass. J and Z also have manual buttons beside the text editor for a reliable fallback.
+
+**Scope:** This does not translate ASL sentences. J and Z use motion, so they are not classified by the static handshape model. The optional guided motion check has only synthetic path tests, not signer validation. This is a prototype for communication and practice, not a replacement for Deaf-led ASL education or an accessibility service.
 
 ## Run locally
 

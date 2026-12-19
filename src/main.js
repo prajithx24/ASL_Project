@@ -1,4 +1,5 @@
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+import { normalize, personalMatch, recognizeMotion } from './recognition.js';
 import './style.css';
 
 const $ = (id) => document.getElementById(id);
@@ -15,18 +16,29 @@ const connections = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10
 let classifier, landmarker, stream, frameId, lastVideoTime = -1, lastDetectAt = 0;
 let stableLetter = '', candidate = '', candidateFrames = 0, previousPrompt = '';
 let autoArmed = true, noHandFrames = 0;
+const calibrationKey = 'samvadini.calibration.v1';
+let calibration = {}, calibrationTarget = '', calibrationFrames = [], motionStartedAt = 0, motionFrames = [], motionSuggestion = '';
 
 function announce(text) { announcer.textContent = text; }
 
-function normalize(landmarks) {
-  const wrist = landmarks[0];
-  const distances = landmarks.map(({x,y,z}) => Math.hypot(x-wrist.x,y-wrist.y,z-wrist.z));
-  const scale = Math.max(...distances, 1e-6);
-  return landmarks.flatMap(({x,y,z}) => [(x-wrist.x)/scale,(y-wrist.y)/scale,(z-wrist.z)/scale]);
+try {
+  const saved = JSON.parse(localStorage.getItem(calibrationKey) || '{}');
+  for (const letter of 'RGNU') if (Array.isArray(saved[letter])) {
+    const examples = saved[letter].filter(item => Array.isArray(item) && item.length === 63 && item.every(Number.isFinite)).slice(0, 12);
+    if (examples.length) calibration[letter] = examples;
+  }
+} catch { /* Calibration is optional if storage is unavailable. */ }
+function saveCalibration() { try { localStorage.setItem(calibrationKey, JSON.stringify(calibration)); } catch { announce('Calibration works for this visit; browser storage is unavailable.'); } }
+function showCalibration() {
+  document.querySelectorAll('[data-cal-letter]').forEach(button => button.classList.toggle('saved', Boolean(calibration[button.dataset.calLetter])));
+  const saved = Object.keys(calibration);
+  $('calibration-status').textContent = saved.length ? `Saved samples for ${saved.join(', ')}.` : 'No personal samples saved yet.';
 }
+showCalibration();
 
 function classify(points) {
-  let values = normalize(points).map((v, i) => (v-classifier.mean[i])/classifier.scale[i]);
+  const vector = normalize(points);
+  let values = vector.map((v, i) => (v-classifier.mean[i])/classifier.scale[i]);
   classifier.weights.forEach((weights, layer) => {
     const next = classifier.biases[layer].slice();
     for (let i = 0; i < values.length; i++) for (let j = 0; j < next.length; j++) next[j] += values[i] * weights[i][j];
@@ -36,7 +48,7 @@ function classify(points) {
   const exp = values.map(v => Math.exp(v-peak));
   const total = exp.reduce((a,b) => a+b, 0);
   const index = exp.indexOf(Math.max(...exp));
-  return { letter: classifier.classes[index], confidence: exp[index]/total };
+  return personalMatch(vector, calibration, { letter: classifier.classes[index], confidence: exp[index]/total });
 }
 
 async function loadModels() {
@@ -83,6 +95,57 @@ function drawHand(points) {
   for (const p of points) { ctx.beginPath(); ctx.arc(p.x*canvas.width,p.y*canvas.height,Math.max(3,canvas.width/190),0,Math.PI*2); ctx.fill(); }
 }
 
+export function captureCalibration(points) {
+  calibrationFrames.push(normalize(points));
+  $('calibration-status').textContent = `Capturing ${calibrationTarget}: ${calibrationFrames.length}/24 frames. Keep the sign steady.`;
+  if (calibrationFrames.length < 24) return;
+  calibration[calibrationTarget] = calibrationFrames.filter((_, i) => i % 2 === 0);
+  saveCalibration();
+  const letter = calibrationTarget;
+  calibrationTarget = ''; calibrationFrames = [];
+  showCalibration(); announce(`Saved personal samples for ${letter}`);
+}
+
+function finishMotion() {
+  motionStartedAt = 0;
+  const result = recognizeMotion(motionFrames);
+  motionFrames = [];
+  motionSuggestion = result?.letter || '';
+  $('record-motion').disabled = false;
+  $('record-motion').textContent = 'Record movement';
+  $('confirm-motion').hidden = !motionSuggestion;
+  if (motionSuggestion) {
+    $('confirm-motion').textContent = `Add ${motionSuggestion}`;
+    $('motion-status').textContent = `Possible ${motionSuggestion}. Check the letter before adding; this motion check is experimental.`;
+  } else $('motion-status').textContent = 'No clear J/Z movement found. Try a slower, larger trace or type the letter.';
+  announce($('motion-status').textContent);
+}
+
+document.querySelectorAll('[data-cal-letter]').forEach(button => button.addEventListener('click', () => {
+  if (!stream) return announce('Start the camera before calibrating');
+  motionStartedAt = 0; motionFrames = []; $('record-motion').disabled = false; $('record-motion').textContent = 'Record movement';
+  calibrationTarget = button.dataset.calLetter; calibrationFrames = [];
+  autoArmed = false;
+  $('calibration-status').textContent = `Hold ${calibrationTarget} steady in view. Capturing 24 frames…`;
+  renderPrediction(null);
+}));
+$('clear-calibration').addEventListener('click', () => { calibration = {}; calibrationTarget = ''; calibrationFrames = []; saveCalibration(); showCalibration(); announce('Personal samples cleared'); });
+$('record-motion').addEventListener('click', () => {
+  if (!stream) return announce('Start the camera before recording movement');
+  calibrationTarget = ''; calibrationFrames = [];
+  motionFrames = []; motionSuggestion = ''; motionStartedAt = performance.now();
+  autoArmed = false;
+  $('confirm-motion').hidden = true;
+  $('record-motion').disabled = true; $('record-motion').textContent = 'Recording…';
+  $('motion-status').textContent = 'Trace J or Z now, with one hand in frame…';
+  renderPrediction(null);
+});
+$('confirm-motion').addEventListener('click', () => {
+  if (!motionSuggestion || message.value.length >= message.maxLength) return;
+  message.value += motionSuggestion; announce(`Added ${motionSuggestion}. Review the message before sharing.`);
+  motionSuggestion = ''; $('confirm-motion').hidden = true; $('motion-status').textContent = 'Ready for another movement.';
+});
+
 export function renderPrediction(result) {
   const recognized = result && result.confidence >= 0.65 ? result.letter : '';
   if (recognized && recognized === candidate) candidateFrames++;
@@ -114,8 +177,16 @@ function loop() {
     try {
       const result = landmarker.detectForVideo(video, performance.now());
       const points = result.landmarks?.[0];
-      if (points) { drawHand(points); renderPrediction(classify(points)); }
-      else { ctx.clearRect(0,0,canvas.width,canvas.height); renderPrediction(null); }
+      if (points) {
+        drawHand(points);
+        if (calibrationTarget) captureCalibration(points);
+        else if (motionStartedAt) motionFrames.push(points.map(({x,y,z}) => ({x,y,z})));
+        else renderPrediction(classify(points));
+      } else {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        if (!calibrationTarget && !motionStartedAt) renderPrediction(null);
+      }
+      if (motionStartedAt && performance.now() - motionStartedAt >= 2200) finishMotion();
     } catch (error) { console.error('Recognition paused:', error); stopCamera(); showError('Recognition stopped. Please try starting the camera again.'); return; }
   }
   frameId = requestAnimationFrame(loop);
@@ -129,6 +200,9 @@ function stopCamera() {
   $('placeholder').hidden = false; $('stage').classList.remove('live');
   renderPrediction(null); ctx.clearRect(0,0,canvas.width,canvas.height);
   autoArmed = true; noHandFrames = 0;
+  calibrationTarget = ''; calibrationFrames = []; motionStartedAt = 0; motionFrames = []; motionSuggestion = '';
+  $('record-motion').disabled = false; $('record-motion').textContent = 'Record movement'; $('confirm-motion').hidden = true;
+  $('motion-status').textContent = 'Needs a live camera.';
 }
 
 toggle.addEventListener('click', async () => {
@@ -143,6 +217,7 @@ toggle.addEventListener('click', async () => {
     $('placeholder').hidden = true; $('stage').classList.add('live');
     indicator.textContent = 'Camera live'; indicator.classList.add('on');
     toggle.textContent = 'Stop camera';
+    $('motion-status').textContent = 'Ready. Record a slow J or Z trace when you want to try the experimental check.';
     lastVideoTime = -1; loop(); announce('Camera started. Hold one hand in frame.');
   } catch (error) {
     stopCamera();
@@ -152,6 +227,11 @@ toggle.addEventListener('click', async () => {
 });
 
 add.addEventListener('click', () => { if (!stableLetter || message.value.length >= message.maxLength) return; message.value += stableLetter; autoArmed = false; announce(`Added ${stableLetter}`); });
+document.querySelectorAll('[data-manual-letter]').forEach(button => button.addEventListener('click', () => {
+  if (message.value.length >= message.maxLength) return;
+  message.value += button.dataset.manualLetter;
+  announce(`Added ${button.dataset.manualLetter} manually`);
+}));
 $('space').addEventListener('click', () => { message.value += ' '; message.focus(); });
 $('backspace').addEventListener('click', () => { message.value = message.value.slice(0,-1); message.focus(); });
 $('clear').addEventListener('click', () => { message.value = ''; announce('Message cleared'); message.focus(); });
